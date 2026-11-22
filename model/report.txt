@@ -1,0 +1,41 @@
+=== ISL 2-Hand Recognition Model Evaluation Report ===
+
+Total samples: 277
+Features: 126 (2-Hand: Left + Right)
+Classes (20): angry, crying, do, food, go, help, how, hurt, i_me, nice, not, old_age, really, school, someone, take_care, tell, thank_you, that, water
+
+Random Forest Held-out Accuracy : 50.00%
+Extra Trees Held-out Accuracy   : 51.79%
+MLP Classifier Held-out Accuracy: 48.21%
+Selected Model: ExtraTrees (51.79%)
+
+Classification Report (Held-out 20%):
+              precision    recall  f1-score   support
+
+       angry       0.00      0.00      0.00         1
+      crying       0.00      0.00      0.00         2
+          do       0.00      0.00      0.00         2
+        food       0.50      0.25      0.33         4
+          go       0.00      0.00      0.00         1
+        help       1.00      0.67      0.80         3
+         how       1.00      0.33      0.50         3
+        hurt       0.50      0.50      0.50         2
+        i_me       0.65      0.87      0.74        15
+        nice       1.00      1.00      1.00         2
+         not       0.25      0.50      0.33         2
+     old_age       0.67      1.00      0.80         2
+      really       0.33      0.50      0.40         2
+      school       0.00      0.00      0.00         3
+     someone       1.00      1.00      1.00         1
+   take_care       0.00      0.00      0.00         1
+        tell       1.00      0.50      0.67         2
+   thank_you       0.25      0.33      0.29         3
+        that       0.00      0.00      0.00         2
+       water       0.33      0.67      0.44         3
+
+    accuracy                           0.52        56
+   macro avg       0.42      0.41      0.39        56
+weighted avg       0.50      0.52      0.48        56
+
+
+Leave-One-Person-Out (LOPO) Mean Accuracy: 76.33%

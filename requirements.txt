@@ -1,0 +1,10 @@
+mediapipe==0.10.14
+opencv-python==4.10.0.84
+numpy==1.26.4
+scikit-learn==1.5.1
+pandas==2.2.2
+joblib==1.4.2
+pyttsx3==2.90
+matplotlib==3.8.4
+openpyxl
+pytest>=8.0.0

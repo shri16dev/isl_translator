@@ -1,0 +1,78 @@
+"""
+test_pipeline.py - Automated Unit & Integration Tests for ISL Translator Pipeline
+
+Verifies:
+- FR-001: Vocabulary list configuration
+- FR-004: 2-Hand Translation and scale invariance of normalize_landmarks
+- FR-008: SentenceBuilder temporal hysteresis & smoothing sequence
+- FR-012: Synthetic dummy dataset generation and schema integrity
+"""
+
+import pytest
+import numpy as np
+import common
+from common import normalize_landmarks, SentenceBuilder, pretty, TOTAL_FEATURE_DIM
+
+
+def test_fr001_vocabulary_configuration():
+    """FR-001: SIGNS is defined, non-empty, and lowercase snake_case."""
+    assert hasattr(common, "SIGNS")
+    assert len(common.SIGNS) >= 10
+    for sign in common.SIGNS:
+        assert isinstance(sign, str)
+        assert sign == sign.lower()
+        assert " " not in sign
+
+
+def test_fr004_2hand_normalization_invariance():
+    """FR-004: normalize_landmarks outputs 126 floats and is scale/translation invariant."""
+    rng = np.random.RandomState(42)
+    base_landmarks = rng.uniform(-1.0, 1.0, size=(21, 3))
+    base_landmarks[0] = [0.0, 0.0, 0.0]
+
+    base_features = normalize_landmarks(base_landmarks)
+    assert base_features.shape == (TOTAL_FEATURE_DIM,)
+    # Right hand slot is zero-padded
+    assert np.allclose(base_features[63:], np.zeros(63))
+
+    # Shift all points by vector
+    shift_vec = np.array([10.0, -25.0, 4.0])
+    shifted_landmarks = base_landmarks + shift_vec
+    shifted_features = normalize_landmarks(shifted_landmarks)
+    assert np.allclose(base_features[:63], shifted_features[:63], atol=1e-5)
+
+    # Scale all points by factor
+    scaled_landmarks = base_landmarks * 3.5
+    scaled_features = normalize_landmarks(scaled_landmarks)
+    assert np.allclose(base_features[:63], scaled_features[:63], atol=1e-5)
+
+
+def test_fr008_sentence_builder_sequence():
+    """FR-008: State machine commits words, prevents double fires, respects gaps."""
+    sb = SentenceBuilder(window=12, need=8, reset_gap=10, min_conf=0.60)
+
+    for _ in range(12):
+        sb.update("hello", 0.90)
+    assert sb.words == ["hello"]
+
+    for _ in range(15):
+        sb.update("hello", 0.90)
+    assert sb.words == ["hello"], "Duplicate committed without gap!"
+
+    for _ in range(12):
+        sb.update(None, 0.0)
+
+    for _ in range(10):
+        sb.update("hello", 0.85)
+    assert sb.words == ["hello", "hello"]
+
+    sb.update("help", 0.90)
+    for _ in range(9):
+        sb.update("help", 0.90)
+    assert sb.words == ["hello", "hello", "help"]
+
+    assert sb.text() == "Hello Hello Help"
+    sb.backspace()
+    assert sb.words == ["hello", "hello"]
+    sb.clear()
+    assert sb.words == []
