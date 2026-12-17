@@ -45,12 +45,67 @@ COORDS_PER_LANDMARK = 3
 HAND_FEATURE_DIM = LANDMARKS_PER_HAND * COORDS_PER_LANDMARK  # 63
 TOTAL_FEATURE_DIM = NUM_HANDS * HAND_FEATURE_DIM            # 126
 
+# Multilingual dictionary: ISL label -> English, Kannada Script, Phonetic
+TRANSLATIONS = {
+    "food": {"en": "Food", "kn": "ಊಟ", "phonetic": "Oota"},
+    "help": {"en": "Help", "kn": "ಸಹಾಯ", "phonetic": "Sahaaya"},
+    "water": {"en": "Water", "kn": "ನೀರು", "phonetic": "Neeru"},
+    "how": {"en": "How", "kn": "ಹೇಗೆ", "phonetic": "Heege"},
+    "school": {"en": "School", "kn": "ಶಾಲೆ", "phonetic": "Shaale"},
+    "nice": {"en": "Nice", "kn": "ಚೆನ್ನಾಗಿದೆ", "phonetic": "Chennagide"},
+    "not": {"en": "Not / No", "kn": "ಇಲ್ಲ", "phonetic": "Illa"},
+    "thank_you": {"en": "Thank You", "kn": "ಧನ್ಯವಾದಗಳು", "phonetic": "Dhanyavaadagalu"},
+    "hurt": {"en": "Hurt / Pain", "kn": "ನೋವು", "phonetic": "Novu"},
+    "crying": {"en": "Crying", "kn": "ಅಳುವುದು", "phonetic": "Aluvudu"},
+    "do": {"en": "Do", "kn": "ಮಾಡು", "phonetic": "Maadu"},
+    "that": {"en": "That", "kn": "ಅದು", "phonetic": "Adu"},
+    "really": {"en": "Really", "kn": "ನಿಜವಾಗಿಯೂ", "phonetic": "Nijavaagiyoo"},
+    "tell": {"en": "Tell", "kn": "ಹೇಳು", "phonetic": "Heelu"},
+    "old_age": {"en": "Old Age", "kn": "ವಯಸ್ಸಾದವರು", "phonetic": "Vayassaadavaru"},
+    "i_me": {"en": "I / Me", "kn": "ನಾನು", "phonetic": "Naanu"},
+    "go": {"en": "Go", "kn": "ಹೋಗು", "phonetic": "Hogu"},
+    "angry": {"en": "Angry", "kn": "ಕೋಪ", "phonetic": "Kopa"},
+    "someone": {"en": "Someone", "kn": "ಯಾರೋ", "phonetic": "Yaaro"},
+    "take_care": {"en": "Take Care", "kn": "ಕಾಳಜಿ ವಹಿಸಿ", "phonetic": "Kaalaji Vahisi"},
+    "what": {"en": "What", "kn": "ಏನು", "phonetic": "Yenu"},
+    "you": {"en": "You", "kn": "ನೀವು", "phonetic": "Neevu"},
+}
+
 
 def pretty(label: str) -> str:
     """Format a label for display (e.g. 'thank_you' -> 'Thank You')."""
     if not label:
         return ""
+    trans = TRANSLATIONS.get(label.lower())
+    if trans:
+        return trans["en"]
     return label.replace("_", " ").title()
+
+
+def get_kannada(label: str) -> str:
+    """Returns Kannada script translation for label, or empty string."""
+    if not label:
+        return ""
+    trans = TRANSLATIONS.get(label.lower())
+    return trans["kn"] if trans else ""
+
+
+def get_phonetic(label: str) -> str:
+    """Returns phonetic transliteration for label, or empty string."""
+    if not label:
+        return ""
+    trans = TRANSLATIONS.get(label.lower())
+    return trans["phonetic"] if trans else ""
+
+
+def translate_dual(label: str) -> str:
+    """Returns combined 'English | Kannada (Phonetic)' string."""
+    if not label:
+        return ""
+    trans = TRANSLATIONS.get(label.lower())
+    if trans:
+        return f"{trans['en']} | {trans['kn']} ({trans['phonetic']})"
+    return pretty(label)
 
 
 def normalize_single_hand(pts: np.ndarray) -> np.ndarray:
@@ -222,16 +277,18 @@ class SentenceBuilder:
     
     Accepts a word when:
     - Same label dominates in >= need of the last window frames
-    - Confidence is at or above min_conf
+    - Confidence is at or above min_conf (default 0.55 / 55%)
     
     Prevents duplicate repeats of the same word until hand is absent for reset_gap frames
     or an intervening different sign is committed.
     """
-    def __init__(self, window: int = 15, need: int = 11, reset_gap: int = 12, min_conf: float = 0.75):
+    def __init__(self, window: int = 10, need: int = 6, reset_gap: int = 10, min_conf: float = 0.55, cooldown: int = 0):
         self.window = window
         self.need = need
         self.reset_gap = reset_gap
         self.min_conf = min_conf
+        self.cooldown_frames = cooldown
+        self.cooldown = 0
 
         self.history = []          # List of (label, conf) or (None, 0.0)
         self.words = []            # Committed sentence words
@@ -239,11 +296,23 @@ class SentenceBuilder:
         self.last_accepted = None  # Most recently committed word
         self.repeat_armed = True   # Can accept repeat if re-armed by gap
 
+    def set_min_conf(self, val: float):
+        """Dynamically adjust confidence threshold."""
+        self.min_conf = max(0.30, min(0.95, round(val, 2)))
+
     def update(self, label: str | None, conf: float) -> str | None:
         """
         Feeds a single frame's prediction into the state machine.
         Returns newly accepted word if committed on this frame, else None.
         """
+        if self.cooldown > 0:
+            self.cooldown -= 1
+            if label is None or conf < self.min_conf:
+                self.absent_count += 1
+                if self.absent_count >= self.reset_gap:
+                    self.repeat_armed = True
+            return None
+
         if label is None or conf < self.min_conf:
             self.history.append((None, 0.0))
             self.absent_count += 1
@@ -276,6 +345,7 @@ class SentenceBuilder:
                 self.repeat_armed = False
                 self.history.clear()
                 self.absent_count = 0
+                self.cooldown = self.cooldown_frames
                 return top_label
 
         return None
@@ -308,8 +378,22 @@ class SentenceBuilder:
             self.last_accepted = self.words[-1] if self.words else None
 
     def text(self) -> str:
-        """Returns the full sentence formatted with spaces and capitalization."""
+        """Returns the full sentence in English formatted with spaces and capitalization."""
         if not self.words:
             return ""
         raw = " ".join(pretty(w) for w in self.words)
         return raw[0].upper() + raw[1:]
+
+    def text_kannada(self) -> str:
+        """Returns the accumulated sentence in Kannada script."""
+        if not self.words:
+            return ""
+        kn_words = [get_kannada(w) or pretty(w) for w in self.words]
+        return " ".join(kn_words)
+
+    def text_phonetic(self) -> str:
+        """Returns the accumulated sentence in Kannada phonetic transliteration."""
+        if not self.words:
+            return ""
+        ph_words = [get_phonetic(w) or pretty(w) for w in self.words]
+        return " ".join(ph_words)

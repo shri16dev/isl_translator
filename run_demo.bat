@@ -18,6 +18,7 @@ if not exist "model\isl_model.pkl" (
     exit /b 1
 )
 
-echo Launching live camera feed...
-".venv\Scripts\python.exe" live_translate.py --model model\isl_model.pkl
+echo Launching live camera feed (English + Kannada | Threshold 55%)...
+echo Shortcuts: [SPACE/S] Speak | [H] Setup Specs | [L] Language | [-/+] Sensitivity
+".venv\Scripts\python.exe" live_translate.py --model model\isl_model.pkl --min-conf 0.55 --need 6
 pause

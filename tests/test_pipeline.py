@@ -76,3 +76,42 @@ def test_fr008_sentence_builder_sequence():
     assert sb.words == ["hello", "hello"]
     sb.clear()
     assert sb.words == []
+
+
+def test_multilingual_kannada_translations():
+    """Verifies English to Kannada script and phonetic transliteration mapping."""
+    from common import get_kannada, get_phonetic, translate_dual, TRANSLATIONS
+
+    # Verify essential classes have Kannada translations
+    sample_classes = ["water", "food", "help", "thank_you", "school"]
+    for sc in sample_classes:
+        assert sc in TRANSLATIONS
+        assert get_kannada(sc) != ""
+        assert get_phonetic(sc) != ""
+        dual = translate_dual(sc)
+        assert "|" in dual
+
+    assert get_kannada("water") == "ನೀರು"
+    assert get_phonetic("water") == "Neeru"
+    assert get_kannada("food") == "ಊಟ"
+    assert get_phonetic("food") == "Oota"
+    assert get_kannada("help") == "ಸಹಾಯ"
+    assert get_phonetic("help") == "Sahaaya"
+
+    sb = SentenceBuilder(window=10, need=5, reset_gap=6, min_conf=0.55)
+    for _ in range(6):
+        sb.update("water", 0.70)
+    for _ in range(8):
+        sb.update(None, 0.0)
+    for _ in range(6):
+        sb.update("food", 0.65)
+
+    assert sb.words == ["water", "food"]
+    assert sb.text() == "Water Food"
+    assert sb.text_kannada() == "ನೀರು ಊಟ"
+    assert sb.text_phonetic() == "Neeru Oota"
+    
+    # Test dynamic threshold update
+    sb.set_min_conf(0.50)
+    assert sb.min_conf == 0.50
+
